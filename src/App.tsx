@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ChangeEvent, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import i18n, {
@@ -90,16 +90,31 @@ const parseRoute = (pathname: string): RouteState => {
 };
 
 const localizedPath = (locale: Locale, page: PageId) => {
-    const pagePath = page === "marketing" ? "" : `/${page}`;
-
-    if (locale === defaultLocale) {
-        return pagePath || "/";
+    if (page === "marketing") {
+        return `/${locale}/`;
     }
 
-    return pagePath ? `/${locale}${pagePath}` : `/${locale}/`;
+    return locale === defaultLocale ? `/${page}` : `/${locale}/${page}`;
 };
 
 const localizedHomePath = (locale: Locale) => localizedPath(locale, "marketing");
+
+const SupportNavigation = createContext<(href: string) => void>(() => {});
+
+const SupportLink = ({ locale, className, children }: { locale: Locale; className: string; children: ReactNode }) => {
+    const navigate = useContext(SupportNavigation);
+    const href = localizedPath(locale, "support");
+
+    const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+        }
+        event.preventDefault();
+        navigate(href);
+    };
+
+    return <a href={href} className={className} onClick={handleClick}>{children}</a>;
+};
 
 const absoluteUrl = (path: string) => `${window.location.origin}${path}`;
 
@@ -152,14 +167,41 @@ const usePageMetadata = (locale: Locale, page: PageId) => {
         const defaultLink = document.createElement("link");
         defaultLink.rel = "alternate";
         defaultLink.hreflang = "x-default";
-        defaultLink.href = absoluteUrl(localizedPath(defaultLocale, page));
+        defaultLink.href = absoluteUrl(page === "marketing" ? "/" : localizedPath(defaultLocale, page));
         defaultLink.dataset.i18nManaged = "true";
         document.head.appendChild(defaultLink);
     }, [locale, page, t]);
 };
 
 const App = () => {
-    const route = useMemo(() => parseRoute(window.location.pathname), []);
+    const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
+    const focusSupport = useRef(false);
+
+    useEffect(() => {
+        const syncRoute = () => {
+            focusSupport.current = false;
+            setRoute(parseRoute(window.location.pathname));
+        };
+        window.addEventListener("popstate", syncRoute);
+        return () => window.removeEventListener("popstate", syncRoute);
+    }, []);
+
+    useEffect(() => {
+        if (focusSupport.current && route.page === "support") {
+            focusSupport.current = false;
+            window.scrollTo(0, 0);
+            document.getElementById("support-heading")?.focus({ preventScroll: true });
+        }
+    }, [route]);
+
+    const navigateToSupport = (href: string) => {
+        if (href === window.location.pathname + window.location.search + window.location.hash) {
+            return;
+        }
+        window.history.pushState(null, "", href);
+        focusSupport.current = true;
+        setRoute(parseRoute(window.location.pathname));
+    };
 
     useEffect(() => {
         if (i18n.language !== route.locale) {
@@ -169,15 +211,13 @@ const App = () => {
 
     usePageMetadata(route.locale, route.page);
 
-    if (route.page === "support") {
-        return <SupportPage locale={route.locale} page={route.page} />;
-    }
-
-    if (route.page === "privacy") {
-        return <PrivacyPage locale={route.locale} page={route.page} />;
-    }
-
-    return <MarketingPage locale={route.locale} page={route.page} />;
+    return (
+        <SupportNavigation.Provider value={navigateToSupport}>
+            {route.page === "support" ? <SupportPage {...route} /> :
+                route.page === "privacy" ? <PrivacyPage {...route} /> :
+                    <MarketingPage {...route} />}
+        </SupportNavigation.Provider>
+    );
 };
 
 const MarketingPage = ({ locale, page }: RouteState) => {
@@ -409,16 +449,16 @@ const MarketingPage = ({ locale, page }: RouteState) => {
                         <h2 className="text-3xl font-semibold">{t("marketing.ctaTitle")}</h2>
                         <p className="mt-4 max-w-3xl text-base leading-7 text-slate-300">{t("marketing.ctaBody")}</p>
                     </div>
-                    <a
-                        href={localizedPath(locale, "support")}
+                    <SupportLink
+                        locale={locale}
                         className="inline-flex min-h-12 items-center justify-center border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-white"
                     >
                         {t("nav.support")}
-                    </a>
+                    </SupportLink>
                 </div>
             </section>
 
-            <SiteFooter locale={locale} />
+            <SiteFooter locale={locale} showFiling={locale === "zh-CN"} />
         </main>
     );
 };
@@ -434,7 +474,7 @@ const SupportPage = ({ locale, page }: RouteState) => {
 
             <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
                 <p className="text-sm font-semibold text-red-600">{t("support.eyebrow")}</p>
-                <h1 className="mt-3 text-4xl font-semibold leading-tight sm:text-5xl">{t("support.title")}</h1>
+                <h1 id="support-heading" tabIndex={-1} className="mt-3 text-4xl font-semibold leading-tight sm:text-5xl">{t("support.title")}</h1>
                 <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">{t("support.intro")}</p>
             </section>
 
@@ -546,12 +586,12 @@ const SiteHeader = ({ locale, page }: RouteState) => {
                     {t("shared.brand")}
                 </a>
                 <div className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-600 sm:gap-5">
-                    <a href={`${localizedHomePath(locale)}#demo`} className="transition hover:text-slate-950">
+                    <a href={page === "marketing" ? "#demo" : `${localizedHomePath(locale)}#demo`} className="transition hover:text-slate-950">
                         {t("nav.demo")}
                     </a>
-                    <a href={localizedPath(locale, "support")} className="transition hover:text-slate-950">
+                    <SupportLink locale={locale} className="transition hover:text-slate-950">
                         {t("nav.support")}
-                    </a>
+                    </SupportLink>
                     <a href={localizedPath(locale, "privacy")} className="transition hover:text-slate-950">
                         {t("nav.privacy")}
                     </a>
@@ -576,7 +616,7 @@ const SiteHeader = ({ locale, page }: RouteState) => {
     );
 };
 
-const SiteFooter = ({ locale }: { locale: Locale }) => {
+const SiteFooter = ({ locale, showFiling = false }: { locale: Locale; showFiling?: boolean }) => {
     const { t } = useTranslation();
 
     return (
@@ -587,14 +627,22 @@ const SiteFooter = ({ locale }: { locale: Locale }) => {
                     <a href={localizedHomePath(locale)} className="hover:text-slate-950">
                         {t("footer.marketing")}
                     </a>
-                    <a href={localizedPath(locale, "support")} className="hover:text-slate-950">
+                    <SupportLink locale={locale} className="hover:text-slate-950">
                         {t("footer.support")}
-                    </a>
+                    </SupportLink>
                     <a href={localizedPath(locale, "privacy")} className="hover:text-slate-950">
                         {t("footer.privacy")}
                     </a>
                 </div>
             </div>
+            {showFiling && (
+                <p className="px-4 pb-6 text-center text-sm text-slate-600">
+                    {t("footer.filingLabel")}{" "}
+                    <a href="https://beian.miit.gov.cn/" className="underline underline-offset-4 hover:text-slate-950">
+                        粤ICP备2025497857号-1
+                    </a>
+                </p>
+            )}
         </footer>
     );
 };

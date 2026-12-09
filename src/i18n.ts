@@ -192,6 +192,7 @@ const resources = {
                 marketing: "首页",
                 support: "支持",
                 privacy: "隐私",
+                filingLabel: "网站备案号",
             },
             shared: {
                 brand: "DriveFootage",
