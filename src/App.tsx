@@ -10,28 +10,9 @@ import i18n, {
     type PageId,
 } from "./i18n";
 
-type Screenshot = {
-    src: string;
-    title: string;
-    caption: string;
-};
-
-type ScreenshotCopy = {
-    title: string;
-    caption: string;
-};
-
 type InfoSection = {
     title: string;
     body: string;
-};
-
-type AssetModule = {
-    default: string;
-};
-
-type ScreenshotAssetDefinition = {
-    loadSrc: () => Promise<string>;
 };
 
 type RouteState = {
@@ -40,42 +21,6 @@ type RouteState = {
 };
 
 const supportEmail = "yuzhen23@icloud.com";
-
-const loadAsset = (loader: () => Promise<AssetModule>) => loader().then((module) => module.default);
-
-const screenshotAssetDefinitions: ScreenshotAssetDefinition[] = [
-    {
-        loadSrc: () => loadAsset(() => import("./assets/TeslaCamViewer-1440x900.webp")),
-    },
-    {
-        loadSrc: () => loadAsset(() => import("./assets/TeslaCamViewer-1440x900-2.webp")),
-    },
-    {
-        loadSrc: () => loadAsset(() => import("./assets/TeslaCamViewer-1440x900-3.webp")),
-    },
-    {
-        loadSrc: () => loadAsset(() => import("./assets/TeslaCamViewer-1440x900-4.webp")),
-    },
-    {
-        loadSrc: () => loadAsset(() => import("./assets/TeslaCamViewer-1440x900-5.webp")),
-    },
-];
-
-const loadDemoVideo = () => loadAsset(() => import("./assets/demo.mp4"));
-
-const isVideoFullyBuffered = (video: HTMLVideoElement) => {
-    if (!Number.isFinite(video.duration) || video.duration <= 0) {
-        return false;
-    }
-
-    for (let index = 0; index < video.buffered.length; index += 1) {
-        if (video.buffered.start(index) <= 0.25 && video.buffered.end(index) >= video.duration - 0.25) {
-            return true;
-        }
-    }
-
-    return false;
-};
 
 const parseRoute = (pathname: string): RouteState => {
     const segments = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
@@ -220,244 +165,74 @@ const App = () => {
     );
 };
 
+type ProductCopy = {
+    platform: string;
+    description: string;
+    features: readonly string[];
+};
+
+const products = ["replay", "footage"] as const;
+const productNames = { replay: "DriveReplay", footage: "DriveFootage" };
+const productLinks = {
+    replay: "https://apps.apple.com/app/id6786538932",
+    footage: "https://apps.apple.com/app/id6803574122",
+};
+
 const MarketingPage = ({ locale, page }: RouteState) => {
     const { t } = useTranslation();
-    const [screenshotSources, setScreenshotSources] = useState<string[]>([]);
-    const [demoVideoSrc, setDemoVideoSrc] = useState<string | null>(null);
-    const [activeIndex, setActiveIndex] = useState(0);
-    const [isDemoVideoReady, setIsDemoVideoReady] = useState(false);
-    const videoRef = useRef<HTMLVideoElement>(null);
-    const screenshotCopy = t("screenshots.items", { returnObjects: true }) as ScreenshotCopy[];
-    const screenshots: Screenshot[] = screenshotSources.map((src, index) => ({
-        src,
-        title: screenshotCopy[index]?.title ?? "",
-        caption: screenshotCopy[index]?.caption ?? "",
-    }));
-    const activeScreenshot = screenshots[activeIndex];
-    const features = t("marketing.features", { returnObjects: true }) as string[];
-
-    useEffect(() => {
-        let isMounted = true;
-
-        const loadMedia = async () => {
-            const [loadedScreenshots, loadedDemoVideo] = await Promise.all([
-                Promise.all(screenshotAssetDefinitions.map(({ loadSrc }) => loadSrc())),
-                loadDemoVideo(),
-            ]);
-
-            if (isMounted) {
-                setScreenshotSources(loadedScreenshots);
-                setDemoVideoSrc(loadedDemoVideo);
-            }
-        };
-
-        void loadMedia();
-
-        return () => {
-            isMounted = false;
-        };
-    }, []);
-
-    useEffect(() => {
-        if (activeIndex >= screenshots.length) {
-            setActiveIndex(0);
-        }
-    }, [activeIndex, screenshots.length]);
-
-    useEffect(() => {
-        if (screenshots.length <= 1) {
-            return undefined;
-        }
-
-        const rotationTimer = window.setInterval(() => {
-            setActiveIndex((currentIndex) => (currentIndex + 1) % screenshots.length);
-        }, 3000);
-
-        return () => window.clearInterval(rotationTimer);
-    }, [screenshots.length]);
-
-    useEffect(() => {
-        setIsDemoVideoReady(false);
-    }, [demoVideoSrc]);
-
-    const autoplayDemoVideo = () => {
-        const video = videoRef.current;
-
-        if (!video || !isVideoFullyBuffered(video)) {
-            return;
-        }
-
-        setIsDemoVideoReady(true);
-        void video.play().catch(() => {
-            setIsDemoVideoReady(false);
-        });
-    };
-
-    const nextScreenshot = () => {
-        if (screenshots.length === 0) {
-            return;
-        }
-
-        setActiveIndex((currentIndex) => (currentIndex + 1) % screenshots.length);
-    };
-
-    const previousScreenshot = () => {
-        if (screenshots.length === 0) {
-            return;
-        }
-
-        setActiveIndex((currentIndex) => (currentIndex - 1 + screenshots.length) % screenshots.length);
-    };
 
     return (
         <main className="min-h-screen bg-[#f7f8fb] text-slate-950">
             <SiteHeader locale={locale} page={page} />
-
-            <section className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 pb-12 pt-5 sm:px-6 lg:px-8">
-                <div className="flex flex-col gap-4">
-                    <p className="text-sm font-semibold text-red-600">{t("marketing.eyebrow")}</p>
-                    <div className="grid gap-5 lg:grid-cols-[1fr_0.72fr] lg:items-end">
-                        <h1 className="max-w-4xl text-4xl font-semibold leading-tight text-slate-950 sm:text-5xl lg:text-6xl">
-                            {t("marketing.headline")}
-                        </h1>
-                        <p className="max-w-2xl text-base leading-7 text-slate-600 sm:text-lg">{t("marketing.intro")}</p>
-                    </div>
-                </div>
-
-                <section aria-label={t("screenshots.ariaLabel")} className="relative">
-                    <div className="overflow-hidden border border-slate-200 bg-white shadow-2xl shadow-slate-200/70">
-                        <div className="aspect-[16/10] w-full bg-slate-950">
-                            {activeScreenshot ? (
-                                <img
-                                    src={activeScreenshot.src}
-                                    alt={t("screenshots.imageAlt", { title: activeScreenshot.title })}
-                                    className="h-full w-full object-contain"
-                                    decoding="async"
-                                />
-                            ) : (
-                                <div
-                                    className="h-full w-full animate-pulse bg-slate-900"
-                                    aria-label={t("shared.loadingScreenshot")}
-                                />
-                            )}
-                        </div>
-                    </div>
-
-                    <button
-                        type="button"
-                        title={t("screenshots.previous")}
-                        aria-label={t("screenshots.previous")}
-                        onClick={previousScreenshot}
-                        className="absolute left-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center bg-white/90 text-3xl text-slate-900 shadow-lg ring-1 ring-slate-200 transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-red-500 sm:-left-4"
-                    >
-                        ‹
-                    </button>
-                    <button
-                        type="button"
-                        title={t("screenshots.next")}
-                        aria-label={t("screenshots.next")}
-                        onClick={nextScreenshot}
-                        className="absolute right-2 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center bg-white/90 text-3xl text-slate-900 shadow-lg ring-1 ring-slate-200 transition hover:bg-white focus:outline-none focus:ring-2 focus:ring-red-500 sm:-right-4"
-                    >
-                        ›
-                    </button>
-
-                    <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                        <div>
-                            <h2 className="text-xl font-semibold text-slate-950">
-                                {activeScreenshot?.title || t("shared.loading")}
-                            </h2>
-                            <p className="mt-1 text-sm leading-6 text-slate-600">
-                                {activeScreenshot?.caption || t("shared.preparingScreenshots")}
-                            </p>
-                        </div>
-                        <div className="flex gap-2 overflow-x-auto pb-1">
-                            {screenshots.map((screenshot, index) => (
-                                <button
-                                    type="button"
-                                    key={`${screenshot.title}-${index}`}
-                                    title={screenshot.title}
-                                    aria-label={t("screenshots.show", { title: screenshot.title })}
-                                    aria-pressed={activeIndex === index}
-                                    onClick={() => setActiveIndex(index)}
-                                    className={`h-16 w-24 shrink-0 border bg-slate-950 p-1 transition focus:outline-none focus:ring-2 focus:ring-red-500 ${
-                                        activeIndex === index
-                                            ? "border-red-500 shadow-md shadow-red-100"
-                                            : "border-slate-200 hover:border-slate-400"
-                                    }`}
-                                >
-                                    <img
-                                        src={screenshot.src}
-                                        alt=""
-                                        className="h-full w-full object-contain"
-                                        decoding="async"
-                                        loading="lazy"
-                                    />
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </section>
+            <section className="mx-auto max-w-7xl px-4 pb-12 pt-14 sm:px-6 sm:pt-20 lg:px-8">
+                <p className="text-sm font-semibold uppercase tracking-widest text-red-600">{t("products.eyebrow")}</p>
+                <h1 className="mt-4 max-w-4xl text-4xl font-semibold tracking-tight sm:text-6xl">{t("products.headline")}</h1>
+                <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">{t("products.intro")}</p>
             </section>
-
-            <section className="border-y border-slate-200 bg-white">
-                <div className="mx-auto grid max-w-7xl gap-6 px-4 py-12 sm:px-6 lg:grid-cols-4 lg:px-8">
-                    {features.map((feature) => (
-                        <article key={feature} className="border border-slate-200 bg-[#fbfcfe] p-5">
-                            <p className="text-sm font-semibold text-slate-950">{feature}</p>
+            <section id="demo" className="mx-auto grid max-w-7xl gap-6 px-4 pb-16 sm:px-6 lg:grid-cols-2 lg:px-8" aria-label={t("products.eyebrow")}>
+                {products.map((id) => {
+                    const copy = t(`products.${id}`, { returnObjects: true }) as ProductCopy;
+                    const isMac = id === "replay";
+                    return (
+                        <article key={id} className="flex min-w-0 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-slate-200/50">
+                            <div className={`flex h-40 items-center justify-center ${isMac ? "bg-slate-900 text-white" : "bg-emerald-50 text-emerald-700"}`}>
+                                {isMac ? (
+                                    <svg aria-hidden="true" width="136" height="104" viewBox="0 0 136 104" fill="none">
+                                        <rect x="17" y="10" width="102" height="65" rx="5" stroke="currentColor" strokeWidth="3"/>
+                                        <path d="M6 84h124l-9 9H15L6 84Z" stroke="currentColor" strokeWidth="3" strokeLinejoin="round"/>
+                                        <path d="M35 28h66M35 46h28M73 46h28M35 56h28M73 56h28" stroke="currentColor" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round"/>
+                                    </svg>
+                                ) : (
+                                    <svg aria-hidden="true" width="136" height="104" viewBox="0 0 136 104" fill="none">
+                                        <rect x="47" y="8" width="75" height="88" rx="9" stroke="currentColor" strokeWidth="3"/>
+                                        <path d="M60 25h48M60 38h48M77 84h14" stroke="currentColor" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round"/>
+                                        <rect x="14" y="28" width="42" height="68" rx="8" fill="#ecfdf5" stroke="currentColor" strokeWidth="3"/>
+                                        <path d="M25 43h20M25 56h20M29 84h12" stroke="currentColor" strokeOpacity=".55" strokeWidth="3" strokeLinecap="round"/>
+                                    </svg>
+                                )}
+                            </div>
+                            <div className="flex flex-1 flex-col p-6 sm:p-8">
+                                <span className="w-fit rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold tracking-wide text-slate-700">{copy.platform}</span>
+                                <h2 className="mt-4 text-3xl font-semibold tracking-tight">{productNames[id]}</h2>
+                                <p className="mt-3 leading-7 text-slate-600">{copy.description}</p>
+                                <ul className="mt-6 flex-1 space-y-3 text-sm text-slate-700">
+                                    {copy.features.map((feature) => <li key={feature} className="flex items-start gap-3"><span className="font-semibold text-emerald-700" aria-hidden="true">✓</span><span>{feature}</span></li>)}
+                                </ul>
+                                <a href={productLinks[id]} className="mt-8 inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-red-500" aria-label={`${t("products.store")} — ${productNames[id]}`}>{t("products.store")} <span aria-hidden="true" className="ml-2">↗</span></a>
+                            </div>
                         </article>
-                    ))}
-                </div>
+                    );
+                })}
             </section>
-
-            <section
-                id="demo"
-                className="mx-auto grid max-w-7xl gap-8 px-4 py-14 sm:px-6 lg:grid-cols-[0.8fr_1fr] lg:items-center lg:px-8"
-            >
-                <div>
-                    <p className="text-sm font-semibold text-emerald-700">{t("marketing.demoEyebrow")}</p>
-                    <h2 className="mt-3 text-3xl font-semibold leading-tight text-slate-950 sm:text-4xl">
-                        {t("marketing.demoTitle")}
-                    </h2>
-                    <p className="mt-4 text-base leading-7 text-slate-600">{t("marketing.demoBody")}</p>
-                </div>
-                <div className="overflow-hidden border border-slate-200 bg-slate-950 shadow-xl shadow-slate-200">
-                    {demoVideoSrc ? (
-                        <video
-                            ref={videoRef}
-                            src={demoVideoSrc}
-                            className="h-auto w-full"
-                            controls
-                            muted
-                            playsInline
-                            preload="auto"
-                            onLoadedMetadata={autoplayDemoVideo}
-                            onProgress={autoplayDemoVideo}
-                            onCanPlayThrough={autoplayDemoVideo}
-                            onSuspend={autoplayDemoVideo}
-                            aria-busy={!isDemoVideoReady}
-                        />
-                    ) : (
-                        <div className="aspect-video w-full animate-pulse bg-slate-900" aria-label={t("shared.loadingVideo")} />
-                    )}
-                </div>
-            </section>
-
-            <section className="bg-slate-950 text-white">
-                <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_auto] lg:items-center lg:px-8">
-                    <div>
-                        <h2 className="text-3xl font-semibold">{t("marketing.ctaTitle")}</h2>
-                        <p className="mt-4 max-w-3xl text-base leading-7 text-slate-300">{t("marketing.ctaBody")}</p>
+            <section className="border-t border-slate-200 bg-white">
+                <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+                    <p className="text-sm leading-6 text-slate-600">{t("shared.affiliation")}</p>
+                    <div className="mt-5 flex flex-wrap gap-5 text-sm font-semibold text-slate-900">
+                        <SupportLink locale={locale} className="underline underline-offset-4">{t("nav.support")}</SupportLink>
+                        <a href={localizedPath(locale, "privacy")} className="underline underline-offset-4">{t("nav.privacy")}</a>
                     </div>
-                    <SupportLink
-                        locale={locale}
-                        className="inline-flex min-h-12 items-center justify-center border border-white/30 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white hover:text-slate-950 focus:outline-none focus:ring-2 focus:ring-white"
-                    >
-                        {t("nav.support")}
-                    </SupportLink>
                 </div>
             </section>
-
             <SiteFooter locale={locale} showFiling={locale === "zh-CN"} />
         </main>
     );
